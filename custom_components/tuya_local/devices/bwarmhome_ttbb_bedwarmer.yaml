@@ -1,0 +1,1154 @@
+name: Dual heated mattress pad
+
+products:
+  - id: u0ajm4vhrwgd4u66
+    manufacturer: BWARM HOME
+    model: TT-BB
+
+# DP pairs are listed left/right.
+#   8/9      Side power
+#   10/11    Preheat
+#   18/19    Remaining time in minutes, displayed in hours
+#   103/104  Actual heat level of the active slot (read-only)
+#   112/113  Heating program, which may be absent while the side is off
+#
+# Each program is a base64-encoded sequence of seven bytes in wire order.
+#   Bytes 0-2  Heat levels for slots 1-3 (0-9, not degrees)
+#   Bytes 3-5  Whole hours for slots 1-3 (0 disables a slot)
+#   Byte 6     Total hours, the sum of bytes 3-5
+# Example: 03 02 00 01 01 00 02 runs level 3 for 1 h, then level 2 for 1 h.
+#
+# Like Smart Life, the main heat level control always edits slot 1.
+# At a slot transition the current level changes but the program stays intact.
+# Editing a slot level during slot 2 restarted the program at slot 1 and
+# reset the countdown to the full duration in tests on the right side.
+entities:
+
+  # Left side - power and preheat
+
+  - entity: switch
+    name: Left power
+    icon: "mdi:power"
+    dps:
+      - id: 8
+        type: boolean
+        name: switch
+
+  - entity: switch
+    name: Left preheat
+    icon: "mdi:radiator"
+    dps:
+      - id: 10
+        type: boolean
+        name: switch
+
+  # Left side - main controls and status
+
+  - entity: number
+    name: Left heat level
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 112
+        type: base64
+        mask: "FF000000000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - &left_available
+        id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: available
+        readonly: true
+        mapping: &power_and_program_available
+          - dps_val: null
+            value: false
+          - value: false
+            constraint: side_power
+            conditions:
+              - dps_val: true
+                value: true
+      - &left_power
+        id: 8
+        type: boolean
+        name: side_power
+        hidden: true
+        readonly: true
+
+  - entity: sensor
+    name: Left current
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 103
+        type: integer
+        name: sensor
+        readonly: true
+
+  - entity: sensor
+    name: Left remaining time
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 18
+        type: integer
+        name: sensor
+        unit: h
+        precision: 1
+        mapping:
+          - scale: 60
+
+  # Left side - heating levels
+
+  - entity: number
+    name: Left slot 1 level
+    category: config
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 112
+        type: base64
+        mask: "FF000000000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - *left_available
+      - *left_power
+
+  - entity: number
+    name: Left slot 2 level
+    category: config
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 112
+        type: base64
+        mask: "00FF0000000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - *left_available
+      - *left_power
+
+  - entity: number
+    name: Left slot 3 level
+    category: config
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 112
+        type: base64
+        mask: "0000FF00000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - *left_available
+      - *left_power
+
+  # Left side - heating schedule duration
+
+  - entity: number
+    name: Left timer
+    class: duration
+    icon: "mdi:timer-cog-outline"
+    dps:
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        # Hours in 0xAABBCCDD. AA, BB and CC are slots, DD is their sum.
+        # Slot 1 is 1-4 h. Slots 2 and 3 are 0-4 h. No gaps are allowed.
+        # Only the first schedule for each total is used when setting the timer.
+        mapping: &timer_mapping
+          - {dps_val: 0x01000001, value: 1}
+          - {dps_val: 0x02000002, value: 2}
+          - {dps_val: 0x01010002, value: 2, hidden: true}
+          - {dps_val: 0x03000003, value: 3}
+          - {dps_val: 0x02010003, value: 3, hidden: true}
+          - {dps_val: 0x01020003, value: 3, hidden: true}
+          - {dps_val: 0x01010103, value: 3, hidden: true}
+          - {dps_val: 0x04000004, value: 4}
+          - {dps_val: 0x03010004, value: 4, hidden: true}
+          - {dps_val: 0x02020004, value: 4, hidden: true}
+          - {dps_val: 0x02010104, value: 4, hidden: true}
+          - {dps_val: 0x01030004, value: 4, hidden: true}
+          - {dps_val: 0x01020104, value: 4, hidden: true}
+          - {dps_val: 0x01010204, value: 4, hidden: true}
+          - {dps_val: 0x04010005, value: 5}
+          - {dps_val: 0x03020005, value: 5, hidden: true}
+          - {dps_val: 0x03010105, value: 5, hidden: true}
+          - {dps_val: 0x02030005, value: 5, hidden: true}
+          - {dps_val: 0x02020105, value: 5, hidden: true}
+          - {dps_val: 0x02010205, value: 5, hidden: true}
+          - {dps_val: 0x01040005, value: 5, hidden: true}
+          - {dps_val: 0x01030105, value: 5, hidden: true}
+          - {dps_val: 0x01020205, value: 5, hidden: true}
+          - {dps_val: 0x01010305, value: 5, hidden: true}
+          - {dps_val: 0x04020006, value: 6}
+          - {dps_val: 0x04010106, value: 6, hidden: true}
+          - {dps_val: 0x03030006, value: 6, hidden: true}
+          - {dps_val: 0x03020106, value: 6, hidden: true}
+          - {dps_val: 0x03010206, value: 6, hidden: true}
+          - {dps_val: 0x02040006, value: 6, hidden: true}
+          - {dps_val: 0x02030106, value: 6, hidden: true}
+          - {dps_val: 0x02020206, value: 6, hidden: true}
+          - {dps_val: 0x02010306, value: 6, hidden: true}
+          - {dps_val: 0x01040106, value: 6, hidden: true}
+          - {dps_val: 0x01030206, value: 6, hidden: true}
+          - {dps_val: 0x01020306, value: 6, hidden: true}
+          - {dps_val: 0x01010406, value: 6, hidden: true}
+          - {dps_val: 0x04030007, value: 7}
+          - {dps_val: 0x04020107, value: 7, hidden: true}
+          - {dps_val: 0x04010207, value: 7, hidden: true}
+          - {dps_val: 0x03040007, value: 7, hidden: true}
+          - {dps_val: 0x03030107, value: 7, hidden: true}
+          - {dps_val: 0x03020207, value: 7, hidden: true}
+          - {dps_val: 0x03010307, value: 7, hidden: true}
+          - {dps_val: 0x02040107, value: 7, hidden: true}
+          - {dps_val: 0x02030207, value: 7, hidden: true}
+          - {dps_val: 0x02020307, value: 7, hidden: true}
+          - {dps_val: 0x02010407, value: 7, hidden: true}
+          - {dps_val: 0x01040207, value: 7, hidden: true}
+          - {dps_val: 0x01030307, value: 7, hidden: true}
+          - {dps_val: 0x01020407, value: 7, hidden: true}
+          - {dps_val: 0x04040008, value: 8}
+          - {dps_val: 0x04030108, value: 8, hidden: true}
+          - {dps_val: 0x04020208, value: 8, hidden: true}
+          - {dps_val: 0x04010308, value: 8, hidden: true}
+          - {dps_val: 0x03040108, value: 8, hidden: true}
+          - {dps_val: 0x03030208, value: 8, hidden: true}
+          - {dps_val: 0x03020308, value: 8, hidden: true}
+          - {dps_val: 0x03010408, value: 8, hidden: true}
+          - {dps_val: 0x02040208, value: 8, hidden: true}
+          - {dps_val: 0x02030308, value: 8, hidden: true}
+          - {dps_val: 0x02020408, value: 8, hidden: true}
+          - {dps_val: 0x01040308, value: 8, hidden: true}
+          - {dps_val: 0x01030408, value: 8, hidden: true}
+          - {dps_val: 0x04040109, value: 9}
+          - {dps_val: 0x04030209, value: 9, hidden: true}
+          - {dps_val: 0x04020309, value: 9, hidden: true}
+          - {dps_val: 0x04010409, value: 9, hidden: true}
+          - {dps_val: 0x03040209, value: 9, hidden: true}
+          - {dps_val: 0x03030309, value: 9, hidden: true}
+          - {dps_val: 0x03020409, value: 9, hidden: true}
+          - {dps_val: 0x02040309, value: 9, hidden: true}
+          - {dps_val: 0x02030409, value: 9, hidden: true}
+          - {dps_val: 0x01040409, value: 9, hidden: true}
+          - {dps_val: 0x0404020A, value: 10}
+          - {dps_val: 0x0403030A, value: 10, hidden: true}
+          - {dps_val: 0x0402040A, value: 10, hidden: true}
+          - {dps_val: 0x0304030A, value: 10, hidden: true}
+          - {dps_val: 0x0303040A, value: 10, hidden: true}
+          - {dps_val: 0x0204040A, value: 10, hidden: true}
+          - {dps_val: 0x0404030B, value: 11}
+          - {dps_val: 0x0403040B, value: 11, hidden: true}
+          - {dps_val: 0x0304040B, value: 11, hidden: true}
+          - {dps_val: 0x0404040C, value: 12}
+          - value: null
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping:
+          - value: 1
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping:
+          - value: 12
+      - *left_available
+      - *left_power
+
+  - entity: number
+    name: Left slot 1 time
+    category: config
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: &slot_1_time_mapping
+          - {dps_val: 0x01000001, value: 1, available: early_0_late_0}
+          - {dps_val: 0x02000002, value: 2, available: early_0_late_0}
+          - {dps_val: 0x01010002, value: 1, available: early_1_late_0}
+          - {dps_val: 0x03000003, value: 3, available: early_0_late_0}
+          - {dps_val: 0x02010003, value: 2, available: early_1_late_0}
+          - {dps_val: 0x01020003, value: 1, available: early_2_late_0}
+          - {dps_val: 0x01010103, value: 1, available: early_1_late_1}
+          - {dps_val: 0x04000004, value: 4, available: early_0_late_0}
+          - {dps_val: 0x03010004, value: 3, available: early_1_late_0}
+          - {dps_val: 0x02020004, value: 2, available: early_2_late_0}
+          - {dps_val: 0x02010104, value: 2, available: early_1_late_1}
+          - {dps_val: 0x01030004, value: 1, available: early_3_late_0}
+          - {dps_val: 0x01020104, value: 1, available: early_2_late_1}
+          - {dps_val: 0x01010204, value: 1, available: early_1_late_2}
+          - {dps_val: 0x04010005, value: 4, available: early_1_late_0}
+          - {dps_val: 0x03020005, value: 3, available: early_2_late_0}
+          - {dps_val: 0x03010105, value: 3, available: early_1_late_1}
+          - {dps_val: 0x02030005, value: 2, available: early_3_late_0}
+          - {dps_val: 0x02020105, value: 2, available: early_2_late_1}
+          - {dps_val: 0x02010205, value: 2, available: early_1_late_2}
+          - {dps_val: 0x01040005, value: 1, available: early_4_late_0}
+          - {dps_val: 0x01030105, value: 1, available: early_3_late_1}
+          - {dps_val: 0x01020205, value: 1, available: early_2_late_2}
+          - {dps_val: 0x01010305, value: 1, available: early_1_late_3}
+          - {dps_val: 0x04020006, value: 4, available: early_2_late_0}
+          - {dps_val: 0x04010106, value: 4, available: early_1_late_1}
+          - {dps_val: 0x03030006, value: 3, available: early_3_late_0}
+          - {dps_val: 0x03020106, value: 3, available: early_2_late_1}
+          - {dps_val: 0x03010206, value: 3, available: early_1_late_2}
+          - {dps_val: 0x02040006, value: 2, available: early_4_late_0}
+          - {dps_val: 0x02030106, value: 2, available: early_3_late_1}
+          - {dps_val: 0x02020206, value: 2, available: early_2_late_2}
+          - {dps_val: 0x02010306, value: 2, available: early_1_late_3}
+          - {dps_val: 0x01040106, value: 1, available: early_4_late_1}
+          - {dps_val: 0x01030206, value: 1, available: early_3_late_2}
+          - {dps_val: 0x01020306, value: 1, available: early_2_late_3}
+          - {dps_val: 0x01010406, value: 1, available: early_1_late_4}
+          - {dps_val: 0x04030007, value: 4, available: early_3_late_0}
+          - {dps_val: 0x04020107, value: 4, available: early_2_late_1}
+          - {dps_val: 0x04010207, value: 4, available: early_1_late_2}
+          - {dps_val: 0x03040007, value: 3, available: early_4_late_0}
+          - {dps_val: 0x03030107, value: 3, available: early_3_late_1}
+          - {dps_val: 0x03020207, value: 3, available: early_2_late_2}
+          - {dps_val: 0x03010307, value: 3, available: early_1_late_3}
+          - {dps_val: 0x02040107, value: 2, available: early_4_late_1}
+          - {dps_val: 0x02030207, value: 2, available: early_3_late_2}
+          - {dps_val: 0x02020307, value: 2, available: early_2_late_3}
+          - {dps_val: 0x02010407, value: 2, available: early_1_late_4}
+          - {dps_val: 0x01040207, value: 1, available: early_4_late_2}
+          - {dps_val: 0x01030307, value: 1, available: early_3_late_3}
+          - {dps_val: 0x01020407, value: 1, available: early_2_late_4}
+          - {dps_val: 0x04040008, value: 4, available: early_4_late_0}
+          - {dps_val: 0x04030108, value: 4, available: early_3_late_1}
+          - {dps_val: 0x04020208, value: 4, available: early_2_late_2}
+          - {dps_val: 0x04010308, value: 4, available: early_1_late_3}
+          - {dps_val: 0x03040108, value: 3, available: early_4_late_1}
+          - {dps_val: 0x03030208, value: 3, available: early_3_late_2}
+          - {dps_val: 0x03020308, value: 3, available: early_2_late_3}
+          - {dps_val: 0x03010408, value: 3, available: early_1_late_4}
+          - {dps_val: 0x02040208, value: 2, available: early_4_late_2}
+          - {dps_val: 0x02030308, value: 2, available: early_3_late_3}
+          - {dps_val: 0x02020408, value: 2, available: early_2_late_4}
+          - {dps_val: 0x01040308, value: 1, available: early_4_late_3}
+          - {dps_val: 0x01030408, value: 1, available: early_3_late_4}
+          - {dps_val: 0x04040109, value: 4, available: early_4_late_1}
+          - {dps_val: 0x04030209, value: 4, available: early_3_late_2}
+          - {dps_val: 0x04020309, value: 4, available: early_2_late_3}
+          - {dps_val: 0x04010409, value: 4, available: early_1_late_4}
+          - {dps_val: 0x03040209, value: 3, available: early_4_late_2}
+          - {dps_val: 0x03030309, value: 3, available: early_3_late_3}
+          - {dps_val: 0x03020409, value: 3, available: early_2_late_4}
+          - {dps_val: 0x02040309, value: 2, available: early_4_late_3}
+          - {dps_val: 0x02030409, value: 2, available: early_3_late_4}
+          - {dps_val: 0x01040409, value: 1, available: early_4_late_4}
+          - {dps_val: 0x0404020A, value: 4, available: early_4_late_2}
+          - {dps_val: 0x0403030A, value: 4, available: early_3_late_3}
+          - {dps_val: 0x0402040A, value: 4, available: early_2_late_4}
+          - {dps_val: 0x0304030A, value: 3, available: early_4_late_3}
+          - {dps_val: 0x0303040A, value: 3, available: early_3_late_4}
+          - {dps_val: 0x0204040A, value: 2, available: early_4_late_4}
+          - {dps_val: 0x0404030B, value: 4, available: early_4_late_3}
+          - {dps_val: 0x0403040B, value: 4, available: early_3_late_4}
+          - {dps_val: 0x0304040B, value: 3, available: early_4_late_4}
+          - {dps_val: 0x0404040C, value: 4, available: early_4_late_4}
+          - value: null
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping:
+          - value: 1
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping:
+          - value: 4
+      - *left_available
+      - *left_power
+      # Match the two unchanged slots so a write preserves their durations.
+      # pair_XY matches adjacent bytes. gap_XY matches slots 1 and 3.
+      - <<: &left_slots_23
+          id: 112
+          type: base64
+          mask: "00000000FFFF00"
+          optional: true
+          hidden: true
+          readonly: true
+        name: early_0_late_0
+        mapping: &pair_00
+          - {dps_val: 0x0000, value: true}
+          - &no_match {value: false}
+      - <<: *left_slots_23
+        name: early_1_late_0
+        mapping: &pair_10 [{dps_val: 0x0100, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_2_late_0
+        mapping: &pair_20 [{dps_val: 0x0200, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_1_late_1
+        mapping: &pair_11 [{dps_val: 0x0101, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_3_late_0
+        mapping: &pair_30 [{dps_val: 0x0300, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_2_late_1
+        mapping: &pair_21 [{dps_val: 0x0201, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_1_late_2
+        mapping: &pair_12 [{dps_val: 0x0102, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_4_late_0
+        mapping: &pair_40 [{dps_val: 0x0400, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_3_late_1
+        mapping: &pair_31 [{dps_val: 0x0301, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_2_late_2
+        mapping: &pair_22 [{dps_val: 0x0202, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_1_late_3
+        mapping: &pair_13 [{dps_val: 0x0103, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_4_late_1
+        mapping: &pair_41 [{dps_val: 0x0401, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_3_late_2
+        mapping: &pair_32 [{dps_val: 0x0302, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_2_late_3
+        mapping: &pair_23 [{dps_val: 0x0203, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_1_late_4
+        mapping: &pair_14 [{dps_val: 0x0104, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_4_late_2
+        mapping: &pair_42 [{dps_val: 0x0402, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_3_late_3
+        mapping: &pair_33 [{dps_val: 0x0303, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_2_late_4
+        mapping: &pair_24 [{dps_val: 0x0204, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_4_late_3
+        mapping: &pair_43 [{dps_val: 0x0403, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_3_late_4
+        mapping: &pair_34 [{dps_val: 0x0304, value: true}, *no_match]
+      - <<: *left_slots_23
+        name: early_4_late_4
+        mapping: &pair_44 [{dps_val: 0x0404, value: true}, *no_match]
+
+  - entity: number
+    name: Left slot 2 time
+    category: config
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: &slot_2_time_mapping
+          - {dps_val: 0x01000001, value: 0, available: now_1_late_0}
+          - {dps_val: 0x02000002, value: 0, available: now_2_late_0}
+          - {dps_val: 0x01010002, value: 1, available: now_1_late_0}
+          - {dps_val: 0x03000003, value: 0, available: now_3_late_0}
+          - {dps_val: 0x02010003, value: 1, available: now_2_late_0}
+          - {dps_val: 0x01020003, value: 2, available: now_1_late_0}
+          - {dps_val: 0x01010103, value: 1, available: now_1_late_1}
+          - {dps_val: 0x04000004, value: 0, available: now_4_late_0}
+          - {dps_val: 0x03010004, value: 1, available: now_3_late_0}
+          - {dps_val: 0x02020004, value: 2, available: now_2_late_0}
+          - {dps_val: 0x02010104, value: 1, available: now_2_late_1}
+          - {dps_val: 0x01030004, value: 3, available: now_1_late_0}
+          - {dps_val: 0x01020104, value: 2, available: now_1_late_1}
+          - {dps_val: 0x01010204, value: 1, available: now_1_late_2}
+          - {dps_val: 0x04010005, value: 1, available: now_4_late_0}
+          - {dps_val: 0x03020005, value: 2, available: now_3_late_0}
+          - {dps_val: 0x03010105, value: 1, available: now_3_late_1}
+          - {dps_val: 0x02030005, value: 3, available: now_2_late_0}
+          - {dps_val: 0x02020105, value: 2, available: now_2_late_1}
+          - {dps_val: 0x02010205, value: 1, available: now_2_late_2}
+          - {dps_val: 0x01040005, value: 4, available: now_1_late_0}
+          - {dps_val: 0x01030105, value: 3, available: now_1_late_1}
+          - {dps_val: 0x01020205, value: 2, available: now_1_late_2}
+          - {dps_val: 0x01010305, value: 1, available: now_1_late_3}
+          - {dps_val: 0x04020006, value: 2, available: now_4_late_0}
+          - {dps_val: 0x04010106, value: 1, available: now_4_late_1}
+          - {dps_val: 0x03030006, value: 3, available: now_3_late_0}
+          - {dps_val: 0x03020106, value: 2, available: now_3_late_1}
+          - {dps_val: 0x03010206, value: 1, available: now_3_late_2}
+          - {dps_val: 0x02040006, value: 4, available: now_2_late_0}
+          - {dps_val: 0x02030106, value: 3, available: now_2_late_1}
+          - {dps_val: 0x02020206, value: 2, available: now_2_late_2}
+          - {dps_val: 0x02010306, value: 1, available: now_2_late_3}
+          - {dps_val: 0x01040106, value: 4, available: now_1_late_1}
+          - {dps_val: 0x01030206, value: 3, available: now_1_late_2}
+          - {dps_val: 0x01020306, value: 2, available: now_1_late_3}
+          - {dps_val: 0x01010406, value: 1, available: now_1_late_4}
+          - {dps_val: 0x04030007, value: 3, available: now_4_late_0}
+          - {dps_val: 0x04020107, value: 2, available: now_4_late_1}
+          - {dps_val: 0x04010207, value: 1, available: now_4_late_2}
+          - {dps_val: 0x03040007, value: 4, available: now_3_late_0}
+          - {dps_val: 0x03030107, value: 3, available: now_3_late_1}
+          - {dps_val: 0x03020207, value: 2, available: now_3_late_2}
+          - {dps_val: 0x03010307, value: 1, available: now_3_late_3}
+          - {dps_val: 0x02040107, value: 4, available: now_2_late_1}
+          - {dps_val: 0x02030207, value: 3, available: now_2_late_2}
+          - {dps_val: 0x02020307, value: 2, available: now_2_late_3}
+          - {dps_val: 0x02010407, value: 1, available: now_2_late_4}
+          - {dps_val: 0x01040207, value: 4, available: now_1_late_2}
+          - {dps_val: 0x01030307, value: 3, available: now_1_late_3}
+          - {dps_val: 0x01020407, value: 2, available: now_1_late_4}
+          - {dps_val: 0x04040008, value: 4, available: now_4_late_0}
+          - {dps_val: 0x04030108, value: 3, available: now_4_late_1}
+          - {dps_val: 0x04020208, value: 2, available: now_4_late_2}
+          - {dps_val: 0x04010308, value: 1, available: now_4_late_3}
+          - {dps_val: 0x03040108, value: 4, available: now_3_late_1}
+          - {dps_val: 0x03030208, value: 3, available: now_3_late_2}
+          - {dps_val: 0x03020308, value: 2, available: now_3_late_3}
+          - {dps_val: 0x03010408, value: 1, available: now_3_late_4}
+          - {dps_val: 0x02040208, value: 4, available: now_2_late_2}
+          - {dps_val: 0x02030308, value: 3, available: now_2_late_3}
+          - {dps_val: 0x02020408, value: 2, available: now_2_late_4}
+          - {dps_val: 0x01040308, value: 4, available: now_1_late_3}
+          - {dps_val: 0x01030408, value: 3, available: now_1_late_4}
+          - {dps_val: 0x04040109, value: 4, available: now_4_late_1}
+          - {dps_val: 0x04030209, value: 3, available: now_4_late_2}
+          - {dps_val: 0x04020309, value: 2, available: now_4_late_3}
+          - {dps_val: 0x04010409, value: 1, available: now_4_late_4}
+          - {dps_val: 0x03040209, value: 4, available: now_3_late_2}
+          - {dps_val: 0x03030309, value: 3, available: now_3_late_3}
+          - {dps_val: 0x03020409, value: 2, available: now_3_late_4}
+          - {dps_val: 0x02040309, value: 4, available: now_2_late_3}
+          - {dps_val: 0x02030409, value: 3, available: now_2_late_4}
+          - {dps_val: 0x01040409, value: 4, available: now_1_late_4}
+          - {dps_val: 0x0404020A, value: 4, available: now_4_late_2}
+          - {dps_val: 0x0403030A, value: 3, available: now_4_late_3}
+          - {dps_val: 0x0402040A, value: 2, available: now_4_late_4}
+          - {dps_val: 0x0304030A, value: 4, available: now_3_late_3}
+          - {dps_val: 0x0303040A, value: 3, available: now_3_late_4}
+          - {dps_val: 0x0204040A, value: 4, available: now_2_late_4}
+          - {dps_val: 0x0404030B, value: 4, available: now_4_late_3}
+          - {dps_val: 0x0403040B, value: 3, available: now_4_late_4}
+          - {dps_val: 0x0304040B, value: 4, available: now_3_late_4}
+          - {dps_val: 0x0404040C, value: 4, available: now_4_late_4}
+          - value: null
+      - id: 112
+        type: base64
+        mask: "0000000000FF00"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping: &slot_2_minimum
+          - dps_val: 0
+            value: 0
+          - value: 1
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping:
+          - value: 4
+      - *left_available
+      - *left_power
+      - <<: &left_slots_13
+          id: 112
+          type: base64
+          mask: "000000FF00FF00"
+          optional: true
+          hidden: true
+          readonly: true
+        name: now_1_late_0
+        mapping: &gap_10 [{dps_val: 0x010000, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_2_late_0
+        mapping: &gap_20 [{dps_val: 0x020000, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_3_late_0
+        mapping: &gap_30 [{dps_val: 0x030000, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_1_late_1
+        mapping: &gap_11 [{dps_val: 0x010001, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_4_late_0
+        mapping: &gap_40 [{dps_val: 0x040000, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_2_late_1
+        mapping: &gap_21 [{dps_val: 0x020001, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_1_late_2
+        mapping: &gap_12 [{dps_val: 0x010002, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_3_late_1
+        mapping: &gap_31 [{dps_val: 0x030001, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_2_late_2
+        mapping: &gap_22 [{dps_val: 0x020002, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_1_late_3
+        mapping: &gap_13 [{dps_val: 0x010003, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_4_late_1
+        mapping: &gap_41 [{dps_val: 0x040001, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_3_late_2
+        mapping: &gap_32 [{dps_val: 0x030002, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_2_late_3
+        mapping: &gap_23 [{dps_val: 0x020003, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_1_late_4
+        mapping: &gap_14 [{dps_val: 0x010004, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_4_late_2
+        mapping: &gap_42 [{dps_val: 0x040002, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_3_late_3
+        mapping: &gap_33 [{dps_val: 0x030003, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_2_late_4
+        mapping: &gap_24 [{dps_val: 0x020004, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_4_late_3
+        mapping: &gap_43 [{dps_val: 0x040003, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_3_late_4
+        mapping: &gap_34 [{dps_val: 0x030004, value: true}, *no_match]
+      - <<: *left_slots_13
+        name: now_4_late_4
+        mapping: &gap_44 [{dps_val: 0x040004, value: true}, *no_match]
+
+  - entity: number
+    name: Left slot 3 time
+    category: config
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: &slot_3_time_mapping
+          - {dps_val: 0x01000001, value: 0, available: now_1_early_0}
+          - {dps_val: 0x02000002, value: 0, available: now_2_early_0}
+          - {dps_val: 0x01010002, value: 0, available: now_1_early_1}
+          - {dps_val: 0x03000003, value: 0, available: now_3_early_0}
+          - {dps_val: 0x02010003, value: 0, available: now_2_early_1}
+          - {dps_val: 0x01020003, value: 0, available: now_1_early_2}
+          - {dps_val: 0x01010103, value: 1, available: now_1_early_1}
+          - {dps_val: 0x04000004, value: 0, available: now_4_early_0}
+          - {dps_val: 0x03010004, value: 0, available: now_3_early_1}
+          - {dps_val: 0x02020004, value: 0, available: now_2_early_2}
+          - {dps_val: 0x02010104, value: 1, available: now_2_early_1}
+          - {dps_val: 0x01030004, value: 0, available: now_1_early_3}
+          - {dps_val: 0x01020104, value: 1, available: now_1_early_2}
+          - {dps_val: 0x01010204, value: 2, available: now_1_early_1}
+          - {dps_val: 0x04010005, value: 0, available: now_4_early_1}
+          - {dps_val: 0x03020005, value: 0, available: now_3_early_2}
+          - {dps_val: 0x03010105, value: 1, available: now_3_early_1}
+          - {dps_val: 0x02030005, value: 0, available: now_2_early_3}
+          - {dps_val: 0x02020105, value: 1, available: now_2_early_2}
+          - {dps_val: 0x02010205, value: 2, available: now_2_early_1}
+          - {dps_val: 0x01040005, value: 0, available: now_1_early_4}
+          - {dps_val: 0x01030105, value: 1, available: now_1_early_3}
+          - {dps_val: 0x01020205, value: 2, available: now_1_early_2}
+          - {dps_val: 0x01010305, value: 3, available: now_1_early_1}
+          - {dps_val: 0x04020006, value: 0, available: now_4_early_2}
+          - {dps_val: 0x04010106, value: 1, available: now_4_early_1}
+          - {dps_val: 0x03030006, value: 0, available: now_3_early_3}
+          - {dps_val: 0x03020106, value: 1, available: now_3_early_2}
+          - {dps_val: 0x03010206, value: 2, available: now_3_early_1}
+          - {dps_val: 0x02040006, value: 0, available: now_2_early_4}
+          - {dps_val: 0x02030106, value: 1, available: now_2_early_3}
+          - {dps_val: 0x02020206, value: 2, available: now_2_early_2}
+          - {dps_val: 0x02010306, value: 3, available: now_2_early_1}
+          - {dps_val: 0x01040106, value: 1, available: now_1_early_4}
+          - {dps_val: 0x01030206, value: 2, available: now_1_early_3}
+          - {dps_val: 0x01020306, value: 3, available: now_1_early_2}
+          - {dps_val: 0x01010406, value: 4, available: now_1_early_1}
+          - {dps_val: 0x04030007, value: 0, available: now_4_early_3}
+          - {dps_val: 0x04020107, value: 1, available: now_4_early_2}
+          - {dps_val: 0x04010207, value: 2, available: now_4_early_1}
+          - {dps_val: 0x03040007, value: 0, available: now_3_early_4}
+          - {dps_val: 0x03030107, value: 1, available: now_3_early_3}
+          - {dps_val: 0x03020207, value: 2, available: now_3_early_2}
+          - {dps_val: 0x03010307, value: 3, available: now_3_early_1}
+          - {dps_val: 0x02040107, value: 1, available: now_2_early_4}
+          - {dps_val: 0x02030207, value: 2, available: now_2_early_3}
+          - {dps_val: 0x02020307, value: 3, available: now_2_early_2}
+          - {dps_val: 0x02010407, value: 4, available: now_2_early_1}
+          - {dps_val: 0x01040207, value: 2, available: now_1_early_4}
+          - {dps_val: 0x01030307, value: 3, available: now_1_early_3}
+          - {dps_val: 0x01020407, value: 4, available: now_1_early_2}
+          - {dps_val: 0x04040008, value: 0, available: now_4_early_4}
+          - {dps_val: 0x04030108, value: 1, available: now_4_early_3}
+          - {dps_val: 0x04020208, value: 2, available: now_4_early_2}
+          - {dps_val: 0x04010308, value: 3, available: now_4_early_1}
+          - {dps_val: 0x03040108, value: 1, available: now_3_early_4}
+          - {dps_val: 0x03030208, value: 2, available: now_3_early_3}
+          - {dps_val: 0x03020308, value: 3, available: now_3_early_2}
+          - {dps_val: 0x03010408, value: 4, available: now_3_early_1}
+          - {dps_val: 0x02040208, value: 2, available: now_2_early_4}
+          - {dps_val: 0x02030308, value: 3, available: now_2_early_3}
+          - {dps_val: 0x02020408, value: 4, available: now_2_early_2}
+          - {dps_val: 0x01040308, value: 3, available: now_1_early_4}
+          - {dps_val: 0x01030408, value: 4, available: now_1_early_3}
+          - {dps_val: 0x04040109, value: 1, available: now_4_early_4}
+          - {dps_val: 0x04030209, value: 2, available: now_4_early_3}
+          - {dps_val: 0x04020309, value: 3, available: now_4_early_2}
+          - {dps_val: 0x04010409, value: 4, available: now_4_early_1}
+          - {dps_val: 0x03040209, value: 2, available: now_3_early_4}
+          - {dps_val: 0x03030309, value: 3, available: now_3_early_3}
+          - {dps_val: 0x03020409, value: 4, available: now_3_early_2}
+          - {dps_val: 0x02040309, value: 3, available: now_2_early_4}
+          - {dps_val: 0x02030409, value: 4, available: now_2_early_3}
+          - {dps_val: 0x01040409, value: 4, available: now_1_early_4}
+          - {dps_val: 0x0404020A, value: 2, available: now_4_early_4}
+          - {dps_val: 0x0403030A, value: 3, available: now_4_early_3}
+          - {dps_val: 0x0402040A, value: 4, available: now_4_early_2}
+          - {dps_val: 0x0304030A, value: 3, available: now_3_early_4}
+          - {dps_val: 0x0303040A, value: 4, available: now_3_early_3}
+          - {dps_val: 0x0204040A, value: 4, available: now_2_early_4}
+          - {dps_val: 0x0404030B, value: 3, available: now_4_early_4}
+          - {dps_val: 0x0403040B, value: 4, available: now_4_early_3}
+          - {dps_val: 0x0304040B, value: 4, available: now_3_early_4}
+          - {dps_val: 0x0404040C, value: 4, available: now_4_early_4}
+          - value: null
+      - id: 112
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping:
+          - value: 0
+      - id: 112
+        type: base64
+        mask: "00000000FF0000"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping: &slot_3_maximum
+          - dps_val: 0
+            value: 0
+          - value: 4
+      - *left_available
+      - *left_power
+      - <<: &left_slots_12
+          id: 112
+          type: base64
+          mask: "000000FFFF0000"
+          optional: true
+          hidden: true
+          readonly: true
+        name: now_1_early_0
+        mapping: *pair_10
+      - {<<: *left_slots_12, name: now_2_early_0, mapping: *pair_20}
+      - {<<: *left_slots_12, name: now_1_early_1, mapping: *pair_11}
+      - {<<: *left_slots_12, name: now_3_early_0, mapping: *pair_30}
+      - {<<: *left_slots_12, name: now_2_early_1, mapping: *pair_21}
+      - {<<: *left_slots_12, name: now_1_early_2, mapping: *pair_12}
+      - {<<: *left_slots_12, name: now_4_early_0, mapping: *pair_40}
+      - {<<: *left_slots_12, name: now_3_early_1, mapping: *pair_31}
+      - {<<: *left_slots_12, name: now_2_early_2, mapping: *pair_22}
+      - {<<: *left_slots_12, name: now_1_early_3, mapping: *pair_13}
+      - {<<: *left_slots_12, name: now_4_early_1, mapping: *pair_41}
+      - {<<: *left_slots_12, name: now_3_early_2, mapping: *pair_32}
+      - {<<: *left_slots_12, name: now_2_early_3, mapping: *pair_23}
+      - {<<: *left_slots_12, name: now_1_early_4, mapping: *pair_14}
+      - {<<: *left_slots_12, name: now_4_early_2, mapping: *pair_42}
+      - {<<: *left_slots_12, name: now_3_early_3, mapping: *pair_33}
+      - {<<: *left_slots_12, name: now_2_early_4, mapping: *pair_24}
+      - {<<: *left_slots_12, name: now_4_early_3, mapping: *pair_43}
+      - {<<: *left_slots_12, name: now_3_early_4, mapping: *pair_34}
+      - {<<: *left_slots_12, name: now_4_early_4, mapping: *pair_44}
+
+  # Right side - power and preheat
+
+  - entity: switch
+    name: Right power
+    icon: "mdi:power"
+    dps:
+      - id: 9
+        type: boolean
+        name: switch
+
+  - entity: switch
+    name: Right preheat
+    icon: "mdi:radiator"
+    dps:
+      - id: 11
+        type: boolean
+        name: switch
+
+  # Right side - main controls and status
+
+  - entity: number
+    name: Right heat level
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 113
+        type: base64
+        mask: "FF000000000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - &right_available
+        id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: available
+        readonly: true
+        mapping: *power_and_program_available
+      - &right_power
+        id: 9
+        type: boolean
+        name: side_power
+        hidden: true
+        readonly: true
+
+  - entity: sensor
+    name: Right current
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 104
+        type: integer
+        name: sensor
+        readonly: true
+
+  - entity: sensor
+    name: Right remaining time
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 19
+        type: integer
+        name: sensor
+        unit: h
+        precision: 1
+        mapping:
+          - scale: 60
+
+  # Right side - heating levels
+
+  - entity: number
+    name: Right slot 1 level
+    category: config
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 113
+        type: base64
+        mask: "FF000000000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - *right_available
+      - *right_power
+
+  - entity: number
+    name: Right slot 2 level
+    category: config
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 113
+        type: base64
+        mask: "00FF0000000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - *right_available
+      - *right_power
+
+  - entity: number
+    name: Right slot 3 level
+    category: config
+    icon: "mdi:heat-wave"
+    dps:
+      - id: 113
+        type: base64
+        mask: "0000FF00000000"
+        optional: true
+        name: value
+        range:
+          min: 0
+          max: 9
+      - *right_available
+      - *right_power
+
+  # Right side - heating schedule duration
+
+  - entity: number
+    name: Right timer
+    class: duration
+    icon: "mdi:timer-cog-outline"
+    dps:
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: *timer_mapping
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping:
+          - value: 1
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping:
+          - value: 12
+      - *right_available
+      - *right_power
+
+  - entity: number
+    name: Right slot 1 time
+    category: config
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: *slot_1_time_mapping
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping:
+          - value: 1
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping:
+          - value: 4
+      - *right_available
+      - *right_power
+      - <<: &right_slots_23
+          id: 113
+          type: base64
+          mask: "00000000FFFF00"
+          optional: true
+          hidden: true
+          readonly: true
+        name: early_0_late_0
+        mapping: *pair_00
+      - {<<: *right_slots_23, name: early_1_late_0, mapping: *pair_10}
+      - {<<: *right_slots_23, name: early_2_late_0, mapping: *pair_20}
+      - {<<: *right_slots_23, name: early_1_late_1, mapping: *pair_11}
+      - {<<: *right_slots_23, name: early_3_late_0, mapping: *pair_30}
+      - {<<: *right_slots_23, name: early_2_late_1, mapping: *pair_21}
+      - {<<: *right_slots_23, name: early_1_late_2, mapping: *pair_12}
+      - {<<: *right_slots_23, name: early_4_late_0, mapping: *pair_40}
+      - {<<: *right_slots_23, name: early_3_late_1, mapping: *pair_31}
+      - {<<: *right_slots_23, name: early_2_late_2, mapping: *pair_22}
+      - {<<: *right_slots_23, name: early_1_late_3, mapping: *pair_13}
+      - {<<: *right_slots_23, name: early_4_late_1, mapping: *pair_41}
+      - {<<: *right_slots_23, name: early_3_late_2, mapping: *pair_32}
+      - {<<: *right_slots_23, name: early_2_late_3, mapping: *pair_23}
+      - {<<: *right_slots_23, name: early_1_late_4, mapping: *pair_14}
+      - {<<: *right_slots_23, name: early_4_late_2, mapping: *pair_42}
+      - {<<: *right_slots_23, name: early_3_late_3, mapping: *pair_33}
+      - {<<: *right_slots_23, name: early_2_late_4, mapping: *pair_24}
+      - {<<: *right_slots_23, name: early_4_late_3, mapping: *pair_43}
+      - {<<: *right_slots_23, name: early_3_late_4, mapping: *pair_34}
+      - {<<: *right_slots_23, name: early_4_late_4, mapping: *pair_44}
+
+  - entity: number
+    name: Right slot 2 time
+    category: config
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: *slot_2_time_mapping
+      - id: 113
+        type: base64
+        mask: "0000000000FF00"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping: *slot_2_minimum
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping:
+          - value: 4
+      - *right_available
+      - *right_power
+      - <<: &right_slots_13
+          id: 113
+          type: base64
+          mask: "000000FF00FF00"
+          optional: true
+          hidden: true
+          readonly: true
+        name: now_1_late_0
+        mapping: *gap_10
+      - {<<: *right_slots_13, name: now_2_late_0, mapping: *gap_20}
+      - {<<: *right_slots_13, name: now_3_late_0, mapping: *gap_30}
+      - {<<: *right_slots_13, name: now_1_late_1, mapping: *gap_11}
+      - {<<: *right_slots_13, name: now_4_late_0, mapping: *gap_40}
+      - {<<: *right_slots_13, name: now_2_late_1, mapping: *gap_21}
+      - {<<: *right_slots_13, name: now_1_late_2, mapping: *gap_12}
+      - {<<: *right_slots_13, name: now_3_late_1, mapping: *gap_31}
+      - {<<: *right_slots_13, name: now_2_late_2, mapping: *gap_22}
+      - {<<: *right_slots_13, name: now_1_late_3, mapping: *gap_13}
+      - {<<: *right_slots_13, name: now_4_late_1, mapping: *gap_41}
+      - {<<: *right_slots_13, name: now_3_late_2, mapping: *gap_32}
+      - {<<: *right_slots_13, name: now_2_late_3, mapping: *gap_23}
+      - {<<: *right_slots_13, name: now_1_late_4, mapping: *gap_14}
+      - {<<: *right_slots_13, name: now_4_late_2, mapping: *gap_42}
+      - {<<: *right_slots_13, name: now_3_late_3, mapping: *gap_33}
+      - {<<: *right_slots_13, name: now_2_late_4, mapping: *gap_24}
+      - {<<: *right_slots_13, name: now_4_late_3, mapping: *gap_43}
+      - {<<: *right_slots_13, name: now_3_late_4, mapping: *gap_34}
+      - {<<: *right_slots_13, name: now_4_late_4, mapping: *gap_44}
+
+  - entity: number
+    name: Right slot 3 time
+    category: config
+    class: duration
+    icon: "mdi:timer-outline"
+    dps:
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: value
+        unit: h
+        mapping: *slot_3_time_mapping
+      - id: 113
+        type: base64
+        mask: "000000FFFFFFFF"
+        optional: true
+        name: minimum
+        readonly: true
+        mapping:
+          - value: 0
+      - id: 113
+        type: base64
+        mask: "00000000FF0000"
+        optional: true
+        name: maximum
+        readonly: true
+        mapping: *slot_3_maximum
+      - *right_available
+      - *right_power
+      - <<: &right_slots_12
+          id: 113
+          type: base64
+          mask: "000000FFFF0000"
+          optional: true
+          hidden: true
+          readonly: true
+        name: now_1_early_0
+        mapping: *pair_10
+      - {<<: *right_slots_12, name: now_2_early_0, mapping: *pair_20}
+      - {<<: *right_slots_12, name: now_1_early_1, mapping: *pair_11}
+      - {<<: *right_slots_12, name: now_3_early_0, mapping: *pair_30}
+      - {<<: *right_slots_12, name: now_2_early_1, mapping: *pair_21}
+      - {<<: *right_slots_12, name: now_1_early_2, mapping: *pair_12}
+      - {<<: *right_slots_12, name: now_4_early_0, mapping: *pair_40}
+      - {<<: *right_slots_12, name: now_3_early_1, mapping: *pair_31}
+      - {<<: *right_slots_12, name: now_2_early_2, mapping: *pair_22}
+      - {<<: *right_slots_12, name: now_1_early_3, mapping: *pair_13}
+      - {<<: *right_slots_12, name: now_4_early_1, mapping: *pair_41}
+      - {<<: *right_slots_12, name: now_3_early_2, mapping: *pair_32}
+      - {<<: *right_slots_12, name: now_2_early_3, mapping: *pair_23}
+      - {<<: *right_slots_12, name: now_1_early_4, mapping: *pair_14}
+      - {<<: *right_slots_12, name: now_4_early_2, mapping: *pair_42}
+      - {<<: *right_slots_12, name: now_3_early_3, mapping: *pair_33}
+      - {<<: *right_slots_12, name: now_2_early_4, mapping: *pair_24}
+      - {<<: *right_slots_12, name: now_4_early_3, mapping: *pair_43}
+      - {<<: *right_slots_12, name: now_3_early_4, mapping: *pair_34}
+      - {<<: *right_slots_12, name: now_4_early_4, mapping: *pair_44}
+
+  # The purpose of these reported integer DPs is unknown.
+
+  - entity: sensor
+    name: DP 7
+    category: diagnostic
+    hidden: true
+    dps:
+      - id: 7
+        type: integer
+        name: sensor
+
+  - entity: sensor
+    name: DP 109
+    category: diagnostic
+    hidden: true
+    dps:
+      - id: 109
+        type: integer
+        name: sensor
+
+  - entity: sensor
+    name: DP 110
+    category: diagnostic
+    hidden: true
+    dps:
+      - id: 110
+        type: integer
+        name: sensor
